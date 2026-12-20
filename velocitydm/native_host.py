@@ -63,6 +63,8 @@ def _api(method: str, path: str, payload: dict | None = None) -> tuple[bool, dic
 
 
 def handle(message: dict) -> dict:
+    if not isinstance(message, dict):
+        return {"ok": False, "error": "malformed message"}
     kind = message.get("type")
     if kind == "ping":
         ok, _ = _api("GET", "/ping")
@@ -83,6 +85,7 @@ def handle(message: dict) -> dict:
             "url": url,
             "referer": str(message.get("referer", "")),
             "filename": str(message.get("filename", "")),
+            "request_id": str(message.get("request_id", ""))[:64],
         }
         cookies = message.get("cookies")
         if isinstance(cookies, str) and cookies:

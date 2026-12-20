@@ -27,7 +27,7 @@ ApplicationWindow {
                 anchors.margins: 14
                 spacing: 6
                 Label { text: "VelocityDM"; font.pixelSize: 22; font.bold: true; color: root.fg }
-                Label { text: "Ultimate Edition 4.2"; color: root.muted; font.pixelSize: 12 }
+                Label { text: "Ultimate Edition 4.3"; color: root.muted; font.pixelSize: 12 }
                 Item { Layout.preferredHeight: 12 }
                 Repeater {
                     model: ["Overview","All Downloads","Active Downloads","Queued Downloads",
@@ -168,7 +168,7 @@ ApplicationWindow {
                 ColumnLayout {
                     spacing: 8
                     Label { text: "Velocity Download Manager"; font.pixelSize: 30; font.bold: true; color: root.fg; Layout.alignment: Qt.AlignHCenter }
-                    Label { text: "Version 4.2.0 · Ultimate Edition"; color: root.muted; Layout.alignment: Qt.AlignHCenter }
+                    Label { text: "Version 4.3.0 · Ultimate Edition"; color: root.muted; Layout.alignment: Qt.AlignHCenter }
                     Label { text: "Developed by Shohan Khan"; color: root.fg; font.pixelSize: 16; Layout.alignment: Qt.AlignHCenter }
                     Label { text: "helloiamshohan@gmail.com"; color: root.accent; Layout.alignment: Qt.AlignHCenter }
                     Label { text: "Copyright © 2026 Shohan Khan. All rights reserved."; color: root.muted; Layout.alignment: Qt.AlignHCenter }

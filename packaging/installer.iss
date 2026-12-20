@@ -1,7 +1,7 @@
 ; Inno Setup script — compile on Windows after PyInstaller:
 ;   ISCC packaging\installer.iss   ->  packaging\Output\VelocityDM-Setup.exe
 #define AppName "Velocity Download Manager"
-#define AppVersion "4.2.0"
+#define AppVersion "4.3.0"
 #define AppPublisher "Shohan Khan"
 #define AppExe "VelocityDM.exe"
 
@@ -22,7 +22,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=4.2.0.0
+VersionInfoVersion=4.3.0.0
 VersionInfoCompany=Shohan Khan
 VersionInfoDescription=Velocity Download Manager Setup
 VersionInfoCopyright=Copyright (c) 2026 Shohan Khan
@@ -48,3 +48,28 @@ Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.velocitydm.
 Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\browser-extension\native-host\com.velocitydm.host.json"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\browser-extension\native-host\com.velocitydm.host.json"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\browser-extension\native-host\com.velocitydm.host.firefox.json"; Flags: uninsdeletekey
+
+[Code]
+function BrowserInstalled(const AppPath: string): Boolean;
+begin
+  Result := RegKeyExists(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\' + AppPath)
+         or RegKeyExists(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\' + AppPath);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Report: string;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    Report := 'VelocityDM browser integration report' + #13#10;
+    if BrowserInstalled('chrome.exe') then Report := Report + 'Google Chrome: detected, native host registered' + #13#10;
+    if BrowserInstalled('msedge.exe') then Report := Report + 'Microsoft Edge: detected, native host registered' + #13#10;
+    if BrowserInstalled('brave.exe') then Report := Report + 'Brave: detected, native host registered' + #13#10;
+    if BrowserInstalled('firefox.exe') then Report := Report + 'Mozilla Firefox: detected, native host registered' + #13#10;
+    Report := Report + 'Extension installation confirmation required in each browser (browser security step cannot be bypassed).';
+    SaveStringToFile(ExpandConstant('{app}\browser-integration-report.txt'), Report, False);
+    if not WizardSilent then
+      MsgBox(Report, mbInformation, MB_OK);
+  end;
+end;

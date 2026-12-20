@@ -210,6 +210,16 @@ class MainWindow(QMainWindow):
         }
 
     def _on_browser_download(self, data: dict) -> None:
+        rid = str(data.get("request_id", ""))
+        if rid:
+            seen = getattr(self, "_seen_request_ids", None)
+            if seen is None:
+                seen = self._seen_request_ids = set()
+            if rid in seen:
+                return  # idempotent: duplicate browser event, already accepted
+            seen.add(rid)
+            if len(seen) > 1000:
+                seen.clear()
         self._add_url(str(data.get("url", "")), referer=str(data.get("referer", "")),
                       filename=str(data.get("filename", "")), confirm=False,
                       cookies=str(data.get("cookies", "")))
