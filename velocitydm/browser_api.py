@@ -5,6 +5,7 @@ to http://127.0.0.1:<port>/download . Binds to loopback only.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -62,7 +63,7 @@ class BrowserAPI:
                 self.end_headers()
 
             def do_GET(self):
-                if not api.token or self.headers.get("X-Velocity-Token") != api.token:
+                if not api.token or not hmac.compare_digest(self.headers.get("X-Velocity-Token") or "", api.token):
                     self._reply(401, {"error": "invalid or missing token"})
                     return
                 if self.path == "/ping":
@@ -77,7 +78,7 @@ class BrowserAPI:
                 if host not in ("127.0.0.1", "localhost"):
                     self._reply(403, {"error": "bad host"})
                     return
-                if not api.token or self.headers.get("X-Velocity-Token") != api.token:
+                if not api.token or not hmac.compare_digest(self.headers.get("X-Velocity-Token") or "", api.token):
                     self._reply(401, {"error": "invalid or missing token"})
                     return
                 if self.path != "/download":

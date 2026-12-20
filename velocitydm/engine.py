@@ -194,7 +194,8 @@ class DownloadEngine:
                     item.status = Status.DOWNLOADING
                     self._generations[item.id] = self._generations.get(item.id, 0) + 1
                     self._controls[item.id] = threading.Event()
-                    t = threading.Thread(target=self._run, args=(item,), daemon=True)
+                    gen = self._generations[item.id]
+                    t = threading.Thread(target=self._run, args=(item, gen), daemon=True)
                     self._threads[item.id] = t
                     t.start()
                     active += 1
@@ -216,11 +217,14 @@ class DownloadEngine:
     def _notify(self, item: DownloadItem) -> None:
         try:
             self.on_update(item)
-        except Exception:
-            pass
+        except Exception as exc:
+            # Never silently swallow persistence failures.
+            log.error("persistence failed for %s: %s", item.filename, exc)
+            item.error = f"persistence error: {exc}"
 
-    def _run(self, item: DownloadItem) -> None:
+    def _run(self, item: DownloadItem, generation: int = 0) -> None:
         stop = self._controls[item.id]
+        item._generation = generation  # type: ignore[attr-defined]
         max_retries = int(self.settings.get("max_retries", 5))
         try:
             while True:
@@ -503,8 +507,8 @@ class DownloadEngine:
             with open(item.part_path, mode) as fh:
                 fh.seek(start)
                 while True:
-                    if stop.is_set():
-                        raise _Paused()
+                    if stop.is_set() or self._generations.get(item.id) != getattr(item, "_generation", None):
+                        raise _Paused()  # stale generation must never write
                     chunk = resp.read(CHUNK)
                     if not chunk:
                         break

@@ -25,6 +25,7 @@ jobs:
           python tests/test_regressions.py
           python tests/test_qml.py
           python tests/test_stress.py
+          python tests/test_security.py
       - name: Build executable
         run: pyinstaller --noconfirm packaging/VelocityDM.spec
       - name: Build native messaging host

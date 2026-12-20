@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 
 from .models import DownloadItem, Status
+from .secrets import protect, redact_url, unprotect
 
 DEFAULT_SETTINGS = {
     "download_dir": str(Path.home() / "Downloads" / "VelocityDM"),
@@ -45,15 +46,37 @@ class Store:
             "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)"
         )
         self._db.commit()
+        # Integrity check + restrict DB file permissions (best effort).
+        try:
+            ok = self._db.execute("PRAGMA integrity_check").fetchone()
+            if ok and ok[0] != "ok":
+                raise sqlite3.DatabaseError(f"integrity check failed: {ok[0]}")
+        except sqlite3.DatabaseError:
+            raise
+        try:
+            db_path.chmod(0o600)
+        except OSError:
+            pass
 
     # ---- downloads ----
     def save(self, item: DownloadItem) -> None:
+        data = item.to_dict()
+        # Never persist URL userinfo or sensitive referer parameters.
+        data["url"] = redact_url(str(data.get("url", "")))
+        data["referer"] = redact_url(str(data.get("referer", "")))
+        # Passwords only as OS-protected ciphertext, never plaintext.
+        if item.password:
+            data["password_enc"] = protect(item.password)
         with self._lock:
-            self._db.execute(
-                "INSERT OR REPLACE INTO downloads VALUES (?,?,?)",
-                (item.id, json.dumps(item.to_dict()), item.created_at),
-            )
-            self._db.commit()
+            try:
+                self._db.execute(
+                    "INSERT OR REPLACE INTO downloads VALUES (?,?,?)",
+                    (item.id, json.dumps(data), item.created_at),
+                )
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
 
     def delete(self, item_id: str) -> None:
         with self._lock:
@@ -68,7 +91,10 @@ class Store:
         items = []
         for (data,) in rows:
             try:
-                item = DownloadItem.from_dict(json.loads(data))
+                parsed = json.loads(data)
+                item = DownloadItem.from_dict(parsed)
+                if parsed.get("password_enc"):
+                    item.password = unprotect(str(parsed["password_enc"]))
             except Exception:
                 continue
             if item.status == Status.DOWNLOADING:
@@ -91,11 +117,18 @@ class Store:
                 settings[key] = json.loads(value)
             except Exception:
                 settings[key] = value
+        tok = str(settings.get("browser_api_token", ""))
+        if tok.startswith(("dpapi:", "kf1:")):
+            settings["browser_api_token"] = unprotect(tok)
+        elif tok:
+            settings["browser_api_token"] = ""  # legacy plaintext: rotate
         return settings
 
     def save_settings(self, settings: dict) -> None:
         with self._lock:
             for key, value in settings.items():
+                if key == "browser_api_token" and value:
+                    value = protect(str(value))
                 self._db.execute(
                     "INSERT OR REPLACE INTO settings VALUES (?,?)",
                     (key, json.dumps(value)),
