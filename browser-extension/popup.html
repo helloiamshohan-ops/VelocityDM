@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: system-ui, sans-serif; background: #171a21; color: #e6e9f0;
+         margin: 0; padding: 16px; width: 280px; }
+  h1 { font-size: 15px; margin: 0 0 2px; }
+  #status { color: #aeb6c6; font-size: 13px; margin: 0 0 14px; }
+  #status.ok { color: #35c759; }
+  button { display: block; width: 100%; background: #2f6fed; color: #fff; border: none;
+           border-radius: 8px; padding: 10px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+  button.secondary { background: #2a2f3c; }
+  button:hover { filter: brightness(1.12); }
+</style>
+</head>
+<body>
+<h1>Velocity Download Manager</h1>
+<p id="status">Checking connection…</p>
+<button id="all-links">Download all links on this page</button>
+<button id="options" class="secondary">Integration settings</button>
+<script src="popup.js"></script>
+</body>
+</html>

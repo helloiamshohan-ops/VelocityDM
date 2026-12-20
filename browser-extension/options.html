@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VelocityDM Integration Settings</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #171a21; color: #e6e9f0;
+         margin: 0; padding: 32px; max-width: 640px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: #aeb6c6; margin: 0 0 24px; }
+  label { display: block; font-weight: 600; margin: 20px 0 6px; }
+  .hint { color: #aeb6c6; font-weight: 400; font-size: 13px; margin-top: 4px; }
+  textarea, input[type="text"], input[type="password"] {
+    width: 100%; box-sizing: border-box; background: #232836; color: #e6e9f0;
+    border: 1px solid #3a4052; border-radius: 8px; padding: 10px; font-size: 14px; }
+  textarea { min-height: 96px; resize: vertical; }
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
+  button { background: #2f6fed; color: #fff; border: none; border-radius: 8px;
+           padding: 10px 22px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #4a82f5; }
+  #status { color: #35c759; min-height: 20px; margin-top: 12px; }
+  #conn { margin-top: 24px; padding: 12px; background: #1b1f28; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Velocity Download Manager</h1>
+<p class="sub">Browser integration settings</p>
+
+<div class="row">
+  <input type="checkbox" id="enabled">
+  <label for="enabled" style="margin:0">Intercept browser downloads</label>
+</div>
+<p class="hint">When off, downloads stay in the browser. Context-menu downloads still work.</p>
+
+<label for="extensions">Intercepted file types</label>
+<textarea id="extensions" spellcheck="false"></textarea>
+<p class="hint">Comma- or space-separated extensions, without dots. Only these types are taken over.</p>
+
+<label for="token">Security token</label>
+<input type="password" id="token" autocomplete="off" placeholder="Leave empty if the app has no token set">
+<p class="hint">Must match the token in VelocityDM Settings → Browser. Sent as the
+<code>X-Velocity-Token</code> header to the local app on 127.0.0.1 only.</p>
+
+<div class="row">
+  <button id="save">Save settings</button>
+  <button id="test" type="button">Test connection</button>
+</div>
+<div id="status" role="status"></div>
+<div id="conn">Connection: not tested yet. VelocityDM must be running for interception to work;
+if it is closed, the browser downloads files normally.</div>
+
+<script src="options.js"></script>
+</body>
+</html>
