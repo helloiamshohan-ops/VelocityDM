@@ -156,6 +156,13 @@ class MainWindow(QMainWindow):
         self._quitting = False
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(self)
+            _icon = (Path(__file__).resolve().parent.parent
+                     / "assets" / "icon.png")
+            if _icon.exists():
+                from PySide6.QtGui import QIcon
+                self.tray.setIcon(QIcon(str(_icon)))
+            elif not self.windowIcon().isNull():
+                self.tray.setIcon(self.windowIcon())
             self.tray.setToolTip("Velocity Download Manager")
             menu = QMenu()
             menu.addAction("Open VelocityDM", self._restore_window)
