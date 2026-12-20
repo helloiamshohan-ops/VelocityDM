@@ -323,3 +323,19 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   })();
   return true; // async sendResponse
 });
+
+// ---- Heartbeat + reconnect (service-worker lifecycle safe) ----
+// The MV3 service worker may be suspended; any browser event revives it and
+// nativeSend() reconnects on demand. While alive, a heartbeat keeps the
+// connection status honest (never claims Connected when unreachable).
+let lastKnownConnected = false;
+async function heartbeat() {
+  lastKnownConnected = await pingApp();
+  try {
+    await api.storage.local.set({ velocityConnected: lastKnownConnected,
+                                  velocityLastCheck: Date.now() });
+  } catch (e) { /* storage best-effort */ }
+}
+setInterval(heartbeat, 30000);
+heartbeat();
+if (api.runtime.onStartup) api.runtime.onStartup.addListener(heartbeat);
