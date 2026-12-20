@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXT = ROOT / "browser-extension"
 OUT = ROOT / "dist-extensions"
-FILES = ["background.js", "popup.html", "popup.js", "options.html", "options.js"]
+FILES = ["background.js", "content.js", "popup.html", "popup.js", "options.html", "options.js"]
 
 
 def build(name: str, manifest_src: str) -> Path:

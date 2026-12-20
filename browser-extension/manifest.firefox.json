@@ -33,11 +33,23 @@
     "notifications",
     "nativeMessaging"
   ],
-  "version": "4.3.3",
+  "version": "4.3.4",
   "optional_permissions": [
     "cookies"
   ],
   "optional_host_permissions": [
     "*://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
   ]
 }

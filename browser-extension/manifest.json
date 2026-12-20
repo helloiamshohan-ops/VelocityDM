@@ -22,12 +22,24 @@
     "notifications",
     "nativeMessaging"
   ],
-  "version": "4.3.3",
+  "version": "4.3.4",
   "optional_permissions": [
     "cookies"
   ],
   "optional_host_permissions": [
     "*://*/*"
   ],
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxfxZ3IbuLMuh33IeJQwnmIsNo5lDjXk2X7N1fUgqy88Y2KxHzVd83NsKw/jAO82zLeMaH+RnjT7wa7sR9nuwaIYv6jy+dWFA/JnhbHexLbwAcW3LU2MtYtMVPnHyT+3UZ0K0Sxli+ioHlTwwEhgmaL6uVwNw9kZwBfndk75YOFk/cX+kjJrrVpUws9iPLdrSWPJaCnWuhpkPZYBUkARN3T9eiN8e6T7yP5PBrnQky6DppRC+5u/IwZmJtFzfnnrVbdO/YF+rmM4oEum3K7wXrgvK590gDuhuiwIpRMgyxzGKjSqI76Q3v11wI1GYnEEbLrSQHQ2YEzUvBkx4KQ2xawIDAQAB"
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxfxZ3IbuLMuh33IeJQwnmIsNo5lDjXk2X7N1fUgqy88Y2KxHzVd83NsKw/jAO82zLeMaH+RnjT7wa7sR9nuwaIYv6jy+dWFA/JnhbHexLbwAcW3LU2MtYtMVPnHyT+3UZ0K0Sxli+ioHlTwwEhgmaL6uVwNw9kZwBfndk75YOFk/cX+kjJrrVpUws9iPLdrSWPJaCnWuhpkPZYBUkARN3T9eiN8e6T7yP5PBrnQky6DppRC+5u/IwZmJtFzfnnrVbdO/YF+rmM4oEum3K7wXrgvK590gDuhuiwIpRMgyxzGKjSqI76Q3v11wI1GYnEEbLrSQHQ2YEzUvBkx4KQ2xawIDAQAB",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }
