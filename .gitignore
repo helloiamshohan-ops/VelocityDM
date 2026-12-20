@@ -6,3 +6,4 @@ build/
 packaging/Output/
 gh-auth.log
 *.part
+.extension-key.pem

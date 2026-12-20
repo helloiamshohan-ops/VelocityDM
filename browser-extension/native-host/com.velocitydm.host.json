@@ -1,1 +1,9 @@
-{"allowed_origins":["chrome-extension://REPLACE_WITH_EXTENSION_ID/"],"description":"Velocity Download Manager native messaging host","name":"com.velocitydm.host","path":"C:\\Program Files\\VelocityDM\\VelocityDM-NativeHost.exe","type":"stdio"}
+{
+  "allowed_origins": [
+    "chrome-extension://pgmkhpbgfkknnoljdlclepeoepkcblfp/"
+  ],
+  "description": "Velocity Download Manager native messaging host",
+  "name": "com.velocitydm.host",
+  "path": "C:\\Program Files\\VelocityDM\\VelocityDM-NativeHost.exe",
+  "type": "stdio"
+}

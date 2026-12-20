@@ -27,6 +27,7 @@ class Backend(QObject):
         self.store = store
         self.settings = store.get_settings()
         self._page = "Overview"
+        self._search = ""
         self._dark = self.settings.get("theme", "dark") == "dark"
         self.engine = DownloadEngine(
             self.settings,
@@ -53,16 +54,23 @@ class Backend(QObject):
     def _items(self) -> list[DownloadItem]:
         items = sorted(self.engine.items.values(), key=lambda i: -i.created_at)
         p = self._page
-        if p == "Active":
-            return [i for i in items if i.status in (Status.DOWNLOADING, Status.QUEUED, Status.PAUSED)]
-        if p == "Completed":
-            return [i for i in items if i.status == Status.COMPLETED]
-        if p == "Failed":
-            return [i for i in items if i.status == Status.FAILED]
-        if p == "Scheduler":
-            return [i for i in items if i.status == Status.SCHEDULED]
-        if p == "Media":
-            return [i for i in items if i.category in ("Video", "Music")]
+        filters = {
+            "Active Downloads": (Status.DOWNLOADING,),
+            "Queued Downloads": (Status.QUEUED, Status.SCHEDULED),
+            "Paused Downloads": (Status.PAUSED,),
+            "Completed Downloads": (Status.COMPLETED,),
+            "Failed Downloads": (Status.FAILED, Status.CANCELLED),
+            "Scheduler": (Status.SCHEDULED,),
+        }
+        if p in filters:
+            items = [i for i in items if i.status in filters[p]]
+        elif p == "Media Downloads":
+            items = [i for i in items if i.category in ("Video", "Music")]
+        elif p == "Categories":
+            items = sorted(items, key=lambda i: (i.category, -i.created_at))
+        if self._search:
+            q = self._search.lower()
+            items = [i for i in items if q in i.filename.lower() or q in i.url.lower()]
         return items
 
     @Property("QVariantList", notify=changed)
@@ -102,6 +110,23 @@ class Backend(QObject):
         return fmt_bytes(sum(i.downloaded for i in self.engine.items.values()))
 
     # --- slots called from QML ---
+    @Slot(str)
+    def setSearch(self, text: str) -> None:
+        self._search = text
+        self.changed.emit()
+
+    @Slot(int)
+    def setSpeedLimit(self, kbps: int) -> None:
+        self.settings["global_speed_limit_kbps"] = max(0, kbps)
+        self.store.save_settings(self.settings)
+        self.engine.settings = self.settings
+        self.engine.limiter.rate = kbps * 1024 if kbps > 0 else 0
+        self.changed.emit()
+
+    @Property(int, notify=changed)
+    def speedLimitKbps(self) -> int:
+        return int(self.settings.get("global_speed_limit_kbps", 0))
+
     @Slot(str)
     def setPage(self, page: str) -> None:
         self._page = page

@@ -109,3 +109,20 @@ python tests/test_engine.py   # segmented download, pause/resume, store
   The widget UI remains the default.
 - Packaging: pinned dependencies, least-privilege GitHub Actions,
   native-host build step, installer version info + 64-bit enforcement.
+
+## What's new in 4.0
+
+- Worker lifecycle hardening: generation IDs, duplicate-worker prevention,
+  join timeouts treated as failure (file operations abort rather than reuse
+  a `.part` file under a live writer). Stress-tested with rapid
+  pause/resume/restart hammering + SHA-256 verification.
+- Strict Content-Range validation (start/end/total, malformed = error),
+  weak ETags never sent in `If-Range`.
+- Browser bridge authentication fails closed; deterministic extension ID
+  `pgmkhpbgfkknnoljdlclepeoepkcblfp` — no placeholder setup.
+- QML frontend: 16 pages, live search, functional Settings/Bandwidth/
+  Browser Integration panels.
+- CI now smoke-tests the packaged executable and verifies silent
+  install, native-host registration, and clean uninstall.
+- Full documentation set: AUDIT-V4, SECURITY, BUILD, INSTALLATION,
+  BROWSER-INTEGRATION, CHANGELOG, TEST-REPORT, BENCHMARK-REPORT.

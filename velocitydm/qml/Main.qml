@@ -27,12 +27,14 @@ ApplicationWindow {
                 anchors.margins: 14
                 spacing: 6
                 Label { text: "VelocityDM"; font.pixelSize: 22; font.bold: true; color: root.fg }
-                Label { text: "Ultimate Edition 3.0"; color: root.muted; font.pixelSize: 12 }
+                Label { text: "Ultimate Edition 4.0"; color: root.muted; font.pixelSize: 12 }
                 Item { Layout.preferredHeight: 12 }
                 Repeater {
-                    model: ["Overview","All Downloads","Active","Queues","Scheduler",
-                            "Completed","Failed","Categories","Media","History",
-                            "Browser Integration","Settings","About"]
+                    model: ["Overview","All Downloads","Active Downloads","Queued Downloads",
+                            "Paused Downloads","Completed Downloads","Failed Downloads",
+                            "Categories","Download Queues","Scheduler","Media Downloads",
+                            "Browser Integration","Bandwidth Monitor","Download History",
+                            "Settings","About"]
                     delegate: Button {
                         Layout.fillWidth: true
                         text: modelData
@@ -72,6 +74,11 @@ ApplicationWindow {
                     text: backend.page
                     font.pixelSize: 26; font.bold: true; color: root.fg
                     Layout.fillWidth: true
+                }
+                TextField {
+                    placeholderText: "Search downloads…"
+                    Layout.preferredWidth: 200
+                    onTextChanged: backend.setSearch(text)
                 }
                 TextField {
                     id: urlField
@@ -117,7 +124,7 @@ ApplicationWindow {
             StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: backend.page === "About" ? 1 : 0
+                currentIndex: backend.page === "About" ? 1 : (backend.page === "Settings" || backend.page === "Bandwidth Monitor" || backend.page === "Browser Integration") ? 2 : 0
 
                 ListView {
                     id: list
@@ -161,10 +168,30 @@ ApplicationWindow {
                 ColumnLayout {
                     spacing: 8
                     Label { text: "Velocity Download Manager"; font.pixelSize: 30; font.bold: true; color: root.fg; Layout.alignment: Qt.AlignHCenter }
-                    Label { text: "Version 3.0.0 · Ultimate Edition"; color: root.muted; Layout.alignment: Qt.AlignHCenter }
+                    Label { text: "Version 4.0.0 · Ultimate Edition"; color: root.muted; Layout.alignment: Qt.AlignHCenter }
                     Label { text: "Developed by Shohan Khan"; color: root.fg; font.pixelSize: 16; Layout.alignment: Qt.AlignHCenter }
                     Label { text: "helloiamshohan@gmail.com"; color: root.accent; Layout.alignment: Qt.AlignHCenter }
                     Label { text: "Copyright © 2026 Shohan Khan. All rights reserved."; color: root.muted; Layout.alignment: Qt.AlignHCenter }
+                }
+
+                ColumnLayout {
+                    spacing: 12
+                    Label { text: backend.page; font.pixelSize: 20; font.bold: true; color: root.fg }
+                    Label { text: "Current speed: " + backend.speedText; color: root.fg }
+                    Label { text: "Active: " + backend.activeCount + " · Queued: " + backend.queuedCount + " · Completed: " + backend.completedCount; color: root.muted }
+                    RowLayout {
+                        Label { text: "Global speed limit (KB/s, 0 = unlimited):"; color: root.fg }
+                        TextField {
+                            text: backend.speedLimitKbps
+                            validator: IntValidator { bottom: 0 }
+                            onEditingFinished: backend.setSpeedLimit(parseInt(text) || 0)
+                        }
+                    }
+                    Label {
+                        text: "Browser integration: load the bundled browser-extension folder in Chrome/Edge/Brave (fixed ID pgmkhpbgfkknnoljdlclepeoepkcblfp) or Firefox; the installer registers the Native Messaging host automatically. Bridge authentication token is generated per install."
+                        color: root.muted; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                    }
+                    Item { Layout.fillHeight: true }
                 }
             }
         }

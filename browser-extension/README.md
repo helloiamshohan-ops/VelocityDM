@@ -1,4 +1,4 @@
-# VelocityDM Browser Integration v3
+# VelocityDM Browser Integration v4
 
 Sends downloads from your browser to the Velocity Download Manager desktop
 app. Preferred transport is **Native Messaging** (`com.velocitydm.host`),
@@ -14,7 +14,10 @@ cancelled only after VelocityDM acknowledges acceptance.
 1. Start Velocity Download Manager.
 2. Open `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`).
 3. Enable **Developer mode**, click **Load unpacked**, select this folder.
-4. Note the extension ID shown on its card (needed for native messaging).
+4. The extension ID is fixed by the `key` field in `manifest.json` and is
+   always **`pgmkhpbgfkknnoljdlclepeoepkcblfp`** on every Chromium browser
+   and machine. No ID lookup or editing is needed; the native host
+   manifest already authorizes exactly this ID.
 
 **Firefox**
 
@@ -29,9 +32,12 @@ The host is `velocitydm/native_host.py` (packaged as
 `VelocityDM-NativeHost.exe` in the Windows build). Templates and installers
 are in `native-host/`:
 
-1. Edit `native-host/com.velocitydm.host.json`: set `path` to the host
-   executable and replace `REPLACE_WITH_EXTENSION_ID` in `allowed_origins`
-   with your extension ID. Firefox uses
+1. `native-host/com.velocitydm.host.json` is ready to use:
+   `allowed_origins` is preset to
+   `chrome-extension://pgmkhpbgfkknnoljdlclepeoepkcblfp/` (the fixed
+   extension ID above). Only adjust `path` if you installed VelocityDM
+   somewhere other than the default location. The Windows installer
+   registers this automatically. Firefox uses
    `com.velocitydm.host.firefox.json` (`allowed_extensions` is preset).
 2. Windows: run `native-host\install-host.bat` — writes HKCU registry keys:
    - Chrome: `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.velocitydm.host`

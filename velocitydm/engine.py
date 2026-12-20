@@ -11,6 +11,7 @@ import ftplib
 import hashlib
 import logging
 import os
+import re
 import ssl
 import threading
 import time
@@ -64,6 +65,7 @@ class DownloadEngine:
         self.items: dict[str, DownloadItem] = {}
         self._controls: dict[str, threading.Event] = {}   # set = pause/stop requested
         self._threads: dict[str, threading.Thread] = {}
+        self._generations: dict[str, int] = {}
         self._lock = threading.Lock()
         self.limiter = _RateLimiter()
         self.limiter.rate = int(settings.get("speed_limit_kbps", 0)) * 1024
@@ -102,7 +104,11 @@ class DownloadEngine:
     def resume(self, item_id: str) -> None:
         item = self.items.get(item_id)
         if item and item.status in (Status.PAUSED, Status.FAILED, Status.CANCELLED):
-            self._join_worker(item_id)  # never two writers on one .part file
+            if not self._join_worker(item_id):  # never two writers on one .part
+                item.error = "previous worker still running; resume aborted for safety"
+                item.status = Status.FAILED
+                self._notify(item)
+                return
             item.error = ""
             item.retries = 0
             item.status = Status.QUEUED
@@ -115,28 +121,38 @@ class DownloadEngine:
         if not item:
             return
         self._controls[item_id].set()
-        if delete_partial:
-            self._join_worker(item_id)
+        joined = self._join_worker(item_id) if delete_partial else True
         item.status = Status.CANCELLED
         item.speed = 0
-        if delete_partial:
+        if delete_partial and joined:
             item.part_path.unlink(missing_ok=True)
             item.downloaded = 0
             item.segments = []
         self._notify(item)
         self._pump()
 
-    def _join_worker(self, item_id: str, timeout: float = 10) -> None:
+    def _join_worker(self, item_id: str, timeout: float = 10) -> bool:
+        """True only when the previous worker is confirmed terminated.
+        A timed-out join is a FAILURE: the .part file must not be reused,
+        truncated, renamed, or deleted while a writer may still exist."""
         t = self._threads.get(item_id)
         if t and t.is_alive() and t is not threading.current_thread():
             t.join(timeout)
+            if t.is_alive():
+                log.error("worker for %s did not terminate within %.0fs", item_id, timeout)
+                return False
+        return True
 
     def restart(self, item_id: str) -> None:
         item = self.items.get(item_id)
         if not item:
             return
         self._controls[item_id].set()
-        self._join_worker(item_id)
+        if not self._join_worker(item_id):
+            item.error = "previous worker still running; restart aborted for safety"
+            item.status = Status.FAILED
+            self._notify(item)
+            return
         item.part_path.unlink(missing_ok=True)
         item.downloaded = 0
         item.segments = []
@@ -149,7 +165,9 @@ class DownloadEngine:
 
     def remove(self, item_id: str) -> None:
         self.cancel(item_id)
-        self._join_worker(item_id)
+        if not self._join_worker(item_id):
+            log.error("remove: worker for %s still running; keeping entry", item_id)
+            return
         _item_limiters.pop(item_id, None)
         with self._lock:
             self.items.pop(item_id, None)
@@ -170,8 +188,12 @@ class DownloadEngine:
                 if active >= limit:
                     break
                 if item.status == Status.QUEUED:
+                    existing = self._threads.get(item.id)
+                    if existing and existing.is_alive():
+                        continue  # never duplicate workers for one download
                     item.status = Status.DOWNLOADING
-                    self._controls[item.id].clear()
+                    self._generations[item.id] = self._generations.get(item.id, 0) + 1
+                    self._controls[item.id] = threading.Event()
                     t = threading.Thread(target=self._run, args=(item,), daemon=True)
                     self._threads[item.id] = t
                     t.start()
@@ -442,7 +464,7 @@ class DownloadEngine:
         headers = {}
         if not single or seg.downloaded:
             headers["Range"] = f"bytes={start}-{seg.end if seg.end >= 0 else ''}"
-            if item.etag and seg.downloaded:
+            if item.etag and seg.downloaded and not item.etag.startswith("W/"):
                 headers["If-Range"] = item.etag
         req = urllib.request.Request(item.url, headers=self._headers(item, headers))
         opener = self._opener()
@@ -468,12 +490,16 @@ class DownloadEngine:
                 raise _RestartFresh()
             if resp.status == 206:
                 cr = resp.headers.get("Content-Range") or ""
-                try:
-                    got_start = int(cr.split()[1].split("-")[0])
-                    if got_start != start:
-                        raise IOError(f"range mismatch: asked {start}, got {got_start}")
-                except (IndexError, ValueError):
-                    pass
+                m = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+|\*)", cr.strip())
+                if not m:
+                    raise IOError(f"malformed Content-Range: {cr!r}")
+                got_start, got_end = int(m.group(1)), int(m.group(2))
+                if got_start != start:
+                    raise IOError(f"range mismatch: asked {start}, got {got_start}")
+                if seg.end >= 0 and got_end > seg.end:
+                    raise IOError(f"range end {got_end} exceeds segment end {seg.end}")
+                if m.group(3) != "*" and item.total_size and int(m.group(3)) != item.total_size:
+                    raise _RestartFresh()  # total changed: content changed
             with open(item.part_path, mode) as fh:
                 fh.seek(start)
                 while True:

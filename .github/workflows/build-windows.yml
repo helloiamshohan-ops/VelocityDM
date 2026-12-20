@@ -24,6 +24,7 @@ jobs:
           python tests/test_engine.py
           python tests/test_regressions.py
           python tests/test_qml.py
+          python tests/test_stress.py
       - name: Build executable
         run: pyinstaller --noconfirm packaging/VelocityDM.spec
       - name: Build native messaging host
@@ -32,6 +33,22 @@ jobs:
         run: |
           choco install innosetup --version=6.7.0 -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss
+      - name: Smoke-test packaged executable
+        run: |
+          $out = & dist\VelocityDM\VelocityDM.exe --selftest
+          Write-Host $out
+          if ($out -notmatch "selftest OK") { exit 1 }
+      - name: Test silent install and uninstall
+        run: |
+          Start-Process packaging\Output\VelocityDM-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/DIR=$env:TEMP\VelocityDMTest" -Wait
+          if (-not (Test-Path "$env:TEMP\VelocityDMTest\VelocityDM.exe")) { exit 1 }
+          if (-not (Test-Path "$env:TEMP\VelocityDMTest\VelocityDM-NativeHost.exe")) { exit 1 }
+          $reg = Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.velocitydm.host" -ErrorAction SilentlyContinue
+          if (-not $reg) { exit 1 }
+          Write-Host "install + native host registration OK"
+          Start-Process "$env:TEMP\VelocityDMTest\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait
+          if (Test-Path "$env:TEMP\VelocityDMTest\VelocityDM.exe") { exit 1 }
+          Write-Host "uninstall OK"
       - name: Hash installer
         run: certutil -hashfile packaging\Output\VelocityDM-Setup.exe SHA256
       - name: Upload installer
