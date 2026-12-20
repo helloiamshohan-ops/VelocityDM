@@ -1,1 +1,32 @@
-{"action":{"default_popup":"popup.html","default_title":"Velocity Download Manager"},"background":{"service_worker":"background.js"},"description":"Send downloads to Velocity Download Manager: interception, context menus, and download-all-links.","host_permissions":["http://127.0.0.1:17999/*"],"manifest_version":3,"name":"VelocityDM Browser Integration","options_page":"options.html","permissions":["downloads","contextMenus","activeTab","scripting","storage","notifications"],"version":"2.0.0"}
+{
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Velocity Download Manager"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Send downloads to Velocity Download Manager: interception, context menus, and download-all-links.",
+  "host_permissions": [
+    "http://127.0.0.1:17999/*"
+  ],
+  "manifest_version": 3,
+  "name": "VelocityDM Browser Integration",
+  "options_page": "options.html",
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "activeTab",
+    "scripting",
+    "storage",
+    "notifications",
+    "nativeMessaging"
+  ],
+  "version": "3.0.0",
+  "optional_permissions": [
+    "cookies"
+  ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ]
+}

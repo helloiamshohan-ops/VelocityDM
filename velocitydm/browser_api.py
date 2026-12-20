@@ -12,10 +12,12 @@ from typing import Callable
 
 
 class BrowserAPI:
-    def __init__(self, port: int, on_download: Callable[[dict], None], token: str = ""):
+    def __init__(self, port: int, on_download: Callable[[dict], None], token: str = "",
+                 status_provider: Callable[[], dict] | None = None):
         self.port = port
         self.on_download = on_download
-        self.token = token  # if set, requests must send X-Velocity-Token
+        self.token = token  # requests must send X-Velocity-Token when set
+        self.status_provider = status_provider
         self._server: ThreadingHTTPServer | None = None
 
     def start(self) -> bool:
@@ -65,6 +67,8 @@ class BrowserAPI:
                     return
                 if self.path == "/ping":
                     self._reply(200, {"app": "VelocityDM", "ok": True})
+                elif self.path == "/status" and api.status_provider:
+                    self._reply(200, api.status_provider())
                 else:
                     self._reply(404, {"error": "not found"})
 

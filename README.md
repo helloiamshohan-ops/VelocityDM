@@ -88,3 +88,24 @@ python tests/test_engine.py   # segmented download, pause/resume, store
 - No DRM/protected-stream downloading, no RTSP/MMS (IDM doesn't support
   RTSP either), no site-grabber wizard yet.
 - Credentials entered per download are kept in memory only, not persisted.
+
+## What's new in 3.0
+
+- Full audit in `AUDIT-V3.md`; critical fixes: rate-limiter deadlock at low
+  limits (debt model), pause/resume/restart worker races (workers joined
+  before reuse), ETag/Last-Modified validation with `If-Range` and safe
+  fresh-restart when server content changes, chunk-level retry/requeue
+  (work stealing from failed/slow chunks), per-download limiter cleanup,
+  graceful shutdown joining workers. Regression tests in
+  `tests/test_regressions.py`.
+- Browser integration rebuilt around a **Native Messaging Host**
+  (`velocitydm/native_host.py`, shipped as `VelocityDM-NativeHost.exe`,
+  registered by the installer for Chrome/Edge/Brave/Firefox) with HTTP
+  fallback, mandatory auto-generated bridge token, per-site allow/block
+  lists, opt-in cookie forwarding (memory only, never persisted/logged),
+  and a popup showing live connection status, speed, active/queued counts.
+- New **Qt Quick/QML premium frontend**: `python run.py --qml`
+  (Windows 11-inspired sidebar, stat cards, download cards, dark/light).
+  The widget UI remains the default.
+- Packaging: pinned dependencies, least-privilege GitHub Actions,
+  native-host build step, installer version info + 64-bit enforcement.

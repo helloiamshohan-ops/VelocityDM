@@ -17,6 +17,11 @@
 <body>
 <h1>Velocity Download Manager</h1>
 <p id="status">Checking connection…</p>
+<div style="display:flex;align-items:center;gap:8px;margin:10px 0">
+  <input type="checkbox" id="capture">
+  <label for="capture">Automatic capture</label>
+</div>
+<p id="detail" style="color:#aeb6c6;font-size:12px;margin:0 0 6px"></p>
 <button id="all-links">Download all links on this page</button>
 <button id="options" class="secondary">Integration settings</button>
 <script src="popup.js"></script>

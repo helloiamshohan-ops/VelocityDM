@@ -87,6 +87,7 @@ class DownloadItem:
     checksum_sha256: str = ""     # expected hash, verified on completion
     computed_sha256: str = ""
     etag: str = ""
+    cookies: str = ""             # memory only, never persisted
     segments: list[Segment] = field(default_factory=list)
     speed: float = 0.0            # bytes/sec, live only
 
@@ -126,6 +127,7 @@ class DownloadItem:
         d["status"] = self.status.value
         d.pop("speed", None)
         d.pop("password", None)  # never persist credentials in plain history export
+        d.pop("cookies", None)
         return d
 
     @classmethod

@@ -5,6 +5,9 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
@@ -12,18 +15,25 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Install dependencies
+          python-version: "3.12.10"
+      - name: Install pinned dependencies
         run: |
-          pip install -r requirements.txt pyinstaller
+          pip install -r requirements.txt pyinstaller==6.17.0
       - name: Run tests
-        run: python tests/test_engine.py
+        run: |
+          python tests/test_engine.py
+          python tests/test_regressions.py
+          python tests/test_qml.py
       - name: Build executable
         run: pyinstaller --noconfirm packaging/VelocityDM.spec
+      - name: Build native messaging host
+        run: pyinstaller --noconfirm --onefile --name VelocityDM-NativeHost --distpath dist/VelocityDM velocitydm/native_host.py
       - name: Build installer (Inno Setup)
         run: |
-          choco install innosetup -y --no-progress
+          choco install innosetup --version=6.7.0 -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss
+      - name: Hash installer
+        run: certutil -hashfile packaging\Output\VelocityDM-Setup.exe SHA256
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:

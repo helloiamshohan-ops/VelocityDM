@@ -1,4 +1,4 @@
-// VelocityDM browser integration v2 — Chrome/Edge/Brave (MV3 service
+// VelocityDM browser integration v3 — Chrome/Edge/Brave (MV3 service
 // worker) and Firefox (MV3 event page) share this file. The `browser`
 // namespace is promise-based in Firefox; `chrome` is promise-based in MV3
 // Chromium, so one code path serves both.
@@ -15,18 +15,28 @@ const DEFAULT_EXTENSIONS = [
 ];
 const MAX_BATCH_LINKS = 100;
 
-let settings = { enabled: true, extensions: DEFAULT_EXTENSIONS, token: "" };
+let settings = { enabled: true, extensions: DEFAULT_EXTENSIONS, token: "",
+                 allowlist: [], blocklist: [], sendCookies: false };
+const NATIVE_HOST = "com.velocitydm.host";
+let nativePort = null;
+let nativeWaiters = [];
 
 async function loadSettings() {
   try {
     const stored = await api.storage.local.get(
-      ["velocityEnabled", "velocityExtensions", "velocityToken"]);
+      ["velocityEnabled", "velocityExtensions", "velocityToken",
+       "velocityAllowlist", "velocityBlocklist", "velocitySendCookies"]);
+    const hosts = v => Array.isArray(v)
+      ? v.map(h => String(h).trim().toLowerCase()).filter(Boolean) : [];
     settings = {
       enabled: stored.velocityEnabled !== false,
       extensions: Array.isArray(stored.velocityExtensions) && stored.velocityExtensions.length
         ? stored.velocityExtensions.map(e => String(e).toLowerCase().replace(/^\./, ""))
         : DEFAULT_EXTENSIONS,
-      token: typeof stored.velocityToken === "string" ? stored.velocityToken : ""
+      token: typeof stored.velocityToken === "string" ? stored.velocityToken : "",
+      allowlist: hosts(stored.velocityAllowlist),
+      blocklist: hosts(stored.velocityBlocklist),
+      sendCookies: stored.velocitySendCookies === true
     };
   } catch (e) { /* keep defaults */ }
   return settings;
@@ -61,15 +71,88 @@ async function apiFetch(path, options = {}) {
   }
 }
 
+function hostMatches(host, patterns) {
+  return patterns.some(p => host === p || host.endsWith("." + p.replace(/^\*\./, "")));
+}
+
+// Per-site rules: blocklist always wins; a non-empty allowlist means only
+// those sites are intercepted. Applies to the download URL's host and,
+// when known, the referring page host.
+function siteAllowed(url, referer) {
+  let host = "";
+  try { host = new URL(url).hostname.toLowerCase(); } catch (e) { return false; }
+  let refHost = "";
+  try { refHost = referer ? new URL(referer).hostname.toLowerCase() : ""; } catch (e) {}
+  if (hostMatches(host, settings.blocklist) ||
+      (refHost && hostMatches(refHost, settings.blocklist))) return false;
+  if (settings.allowlist.length &&
+      !hostMatches(host, settings.allowlist) &&
+      !(refHost && hostMatches(refHost, settings.allowlist))) return false;
+  return true;
+}
+
+// Opt-in only: cookies for the download URL's origin, fetched per download
+// and never stored. Requires the optional "cookies" permission, granted
+// from the options page when the user enables this.
+async function cookiesFor(url) {
+  if (!settings.sendCookies || !api.cookies) return "";
+  try {
+    const list = await api.cookies.getAll({ url });
+    return list.map(c => `${c.name}=${c.value}`).join("; ");
+  } catch (e) {
+    return "";
+  }
+}
+
+// ---- Native Messaging (preferred transport) ----
+function nativeSend(message) {
+  return new Promise(resolve => {
+    try {
+      if (!nativePort) {
+        nativePort = api.runtime.connectNative(NATIVE_HOST);
+        nativePort.onMessage.addListener(reply => {
+          const waiter = nativeWaiters.shift();
+          if (waiter) waiter(reply);
+        });
+        nativePort.onDisconnect.addListener(() => {
+          nativePort = null;
+          const pending = nativeWaiters;
+          nativeWaiters = [];
+          pending.forEach(w => w(null));
+        });
+      }
+    } catch (e) {
+      resolve(null);
+      return;
+    }
+    const timer = setTimeout(() => resolve(null), 4000);
+    nativeWaiters.push(reply => { clearTimeout(timer); resolve(reply); });
+    try {
+      nativePort.postMessage(message);
+    } catch (e) {
+      clearTimeout(timer);
+      resolve(null);
+    }
+  });
+}
+
 // Returns true only when the desktop app accepted the download. Any failure
 // (app not running, bad token, timeout) returns false so the browser keeps
 // handling the download normally — interception never loses a download.
 async function sendToVelocity(url, referer, filename) {
   await loadSettings();
+  const cookies = await cookiesFor(url);
+  const payload = { type: "download", url, referer: referer || "",
+                    filename: filename || "" };
+  if (cookies) payload.cookies = cookies;
+  const ack = await nativeSend(payload);
+  if (ack) return ack.ok === true;
+  // Native host unavailable: fall back to the loopback HTTP API.
   try {
+    const { type, ...body } = payload;
     const r = await apiFetch("/download", {
       method: "POST",
-      body: JSON.stringify({ url, referer: referer || "", filename: filename || "" })
+      body: JSON.stringify(body)
     });
     return r.ok;
   } catch (e) {
@@ -79,12 +162,25 @@ async function sendToVelocity(url, referer, filename) {
 
 async function pingApp() {
   await loadSettings();
+  const ack = await nativeSend({ type: "ping" });
+  if (ack) return ack.ok === true;
   try {
     const r = await apiFetch("/ping", { method: "GET" });
     return r.ok;
   } catch (e) {
     return false;
   }
+}
+
+async function appStatus() {
+  await loadSettings();
+  const ack = await nativeSend({ type: "status" });
+  if (ack && ack.ok) return ack;
+  try {
+    const r = await apiFetch("/status", { method: "GET" });
+    if (r.ok) return { ok: true, ...(await r.json()) };
+  } catch (e) { /* app not running */ }
+  return { ok: false };
 }
 
 function notify(title, message) {
@@ -100,8 +196,10 @@ function notify(title, message) {
 // ---- download interception ----
 api.downloads.onDeterminingFilename.addListener((item, suggest) => {
   suggest();
-  if (!settings.enabled || !isDownloadable(item.finalUrl || item.url)) return;
-  sendToVelocity(item.finalUrl || item.url, item.referrer, item.filename).then(ok => {
+  const target = item.finalUrl || item.url;
+  if (!settings.enabled || !isDownloadable(target) ||
+      !siteAllowed(target, item.referrer)) return;
+  sendToVelocity(target, item.referrer, item.filename).then(ok => {
     if (ok) {
       // App accepted it: stop the browser copy and remove it from the list.
       api.downloads.cancel(item.id).catch(() => {});
@@ -189,6 +287,12 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     if (message.type === "ping") {
       sendResponse({ ok: await pingApp() });
+    } else if (message.type === "status") {
+      sendResponse(await appStatus());
+    } else if (message.type === "set-enabled") {
+      await api.storage.local.set({ velocityEnabled: !!message.enabled });
+      await loadSettings();
+      sendResponse({ ok: true, enabled: settings.enabled });
     } else if (message.type === "download-all-links") {
       const [tab] = await api.tabs.query({ active: true, currentWindow: true });
       sendResponse({ sent: tab ? await downloadAllLinks(tab) : 0 });

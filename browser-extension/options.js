@@ -12,7 +12,11 @@ const $ = id => document.getElementById(id);
 
 async function load() {
   const stored = await api.storage.local.get(
-    ["velocityEnabled", "velocityExtensions", "velocityToken"]);
+    ["velocityEnabled", "velocityExtensions", "velocityToken",
+     "velocityAllowlist", "velocityBlocklist", "velocitySendCookies"]);
+  $("allowlist").value = (stored.velocityAllowlist || []).join("\n");
+  $("blocklist").value = (stored.velocityBlocklist || []).join("\n");
+  $("cookies").checked = stored.velocitySendCookies === true;
   $("enabled").checked = stored.velocityEnabled !== false;
   $("extensions").value = (Array.isArray(stored.velocityExtensions) && stored.velocityExtensions.length
     ? stored.velocityExtensions : DEFAULT_EXTENSIONS).join(", ");
@@ -24,10 +28,23 @@ async function save() {
     .split(/[\s,]+/)
     .map(e => e.trim().toLowerCase().replace(/^\./, ""))
     .filter(Boolean);
+  const hosts = id => [...new Set($(id).value.split(/[\s,]+/)
+    .map(h => h.trim().toLowerCase()).filter(Boolean))];
+  let sendCookies = $("cookies").checked;
+  if (sendCookies && api.permissions) {
+    // Cookies are an optional permission: request only on opt-in.
+    sendCookies = await api.permissions.request(
+      { permissions: ["cookies"], origins: ["*://*/*"] }).catch(() => false);
+    $("cookies").checked = sendCookies;
+    if (!sendCookies) $("status").textContent = "Cookie permission declined; authenticated downloads stay off.";
+  }
   await api.storage.local.set({
     velocityEnabled: $("enabled").checked,
     velocityExtensions: [...new Set(extensions)],
-    velocityToken: $("token").value.trim()
+    velocityToken: $("token").value.trim(),
+    velocityAllowlist: hosts("allowlist"),
+    velocityBlocklist: hosts("blocklist"),
+    velocitySendCookies: sendCookies
   });
   $("status").textContent = "Settings saved.";
   setTimeout(() => { $("status").textContent = ""; }, 2500);

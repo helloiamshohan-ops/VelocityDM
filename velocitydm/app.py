@@ -182,16 +182,37 @@ class MainWindow(QMainWindow):
 
     def _setup_browser_api(self) -> None:
         self.api = None
+        if not self.settings.get("browser_api_token"):
+            import secrets
+            self.settings["browser_api_token"] = secrets.token_urlsafe(24)
+            self.store.save_settings(self.settings)
+        try:
+            token_file = Path.home() / ".velocitydm" / "browser_token"
+            token_file.parent.mkdir(parents=True, exist_ok=True)
+            token_file.write_text(self.settings["browser_api_token"])
+            token_file.chmod(0o600)
+        except OSError:
+            pass
         if self.settings.get("browser_api_enabled", True):
             self.api = BrowserAPI(int(self.settings.get("browser_api_port", 17999)),
                                   lambda data: self.bridge.browser_download.emit(data),
-                                  token=str(self.settings.get("browser_api_token", "")))
+                                  token=str(self.settings.get("browser_api_token", "")),
+                                  status_provider=self._api_status)
             if not self.api.start():
                 self.statusBar().showMessage("Browser API port unavailable")
 
+    def _api_status(self) -> dict:
+        items = list(self.engine.items.values())
+        return {
+            "active": sum(1 for i in items if i.status == Status.DOWNLOADING),
+            "queued": sum(1 for i in items if i.status in (Status.QUEUED, Status.SCHEDULED)),
+            "speed_bps": sum(i.speed for i in items if i.status == Status.DOWNLOADING),
+        }
+
     def _on_browser_download(self, data: dict) -> None:
         self._add_url(str(data.get("url", "")), referer=str(data.get("referer", "")),
-                      filename=str(data.get("filename", "")), confirm=False)
+                      filename=str(data.get("filename", "")), confirm=False,
+                      cookies=str(data.get("cookies", "")))
         self.showNormal()
         self.raise_()
 
@@ -207,7 +228,7 @@ class MainWindow(QMainWindow):
             self._register(item, start=dlg.start_now.isChecked())
 
     def _add_url(self, url: str, referer: str = "", filename: str = "",
-                 confirm: bool = True) -> None:
+                 confirm: bool = True, cookies: str = "") -> None:
         if confirm:
             dlg = AddDownloadDialog(self.settings, url=url, parent=self)
             if not dlg.exec():
@@ -218,6 +239,7 @@ class MainWindow(QMainWindow):
         item = DownloadItem(url=url, save_dir=self._dir_for(filename or url),
                             filename=filename, referer=referer,
                             connections=int(self.settings.get("connections_per_download", 8)))
+        item.cookies = cookies  # opt-in from extension; memory only
         self._register(item, start=True)
 
     def _dir_for(self, name: str) -> str:

@@ -43,13 +43,15 @@ class _RateLimiter:
             with self._lock:
                 now = time.monotonic()
                 self._allowance = min(
-                    self.rate, self._allowance + (now - self._last) * self.rate
-                )
+                    max(self.rate, nbytes),
+                    self._allowance + (now - self._last) * self.rate)
                 self._last = now
-                if self._allowance >= nbytes:
+                if self._allowance >= 0:
+                    # Debt model: grant now, pay back over time. A limit
+                    # below the chunk size can never deadlock this way.
                     self._allowance -= nbytes
                     return
-                deficit = (nbytes - self._allowance) / self.rate
+                deficit = -self._allowance / self.rate
             stop.wait(min(deficit, 0.25))
 
 
@@ -100,6 +102,7 @@ class DownloadEngine:
     def resume(self, item_id: str) -> None:
         item = self.items.get(item_id)
         if item and item.status in (Status.PAUSED, Status.FAILED, Status.CANCELLED):
+            self._join_worker(item_id)  # never two writers on one .part file
             item.error = ""
             item.retries = 0
             item.status = Status.QUEUED
@@ -112,6 +115,8 @@ class DownloadEngine:
         if not item:
             return
         self._controls[item_id].set()
+        if delete_partial:
+            self._join_worker(item_id)
         item.status = Status.CANCELLED
         item.speed = 0
         if delete_partial:
@@ -121,12 +126,17 @@ class DownloadEngine:
         self._notify(item)
         self._pump()
 
+    def _join_worker(self, item_id: str, timeout: float = 10) -> None:
+        t = self._threads.get(item_id)
+        if t and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout)
+
     def restart(self, item_id: str) -> None:
         item = self.items.get(item_id)
         if not item:
             return
         self._controls[item_id].set()
-        time.sleep(0.05)
+        self._join_worker(item_id)
         item.part_path.unlink(missing_ok=True)
         item.downloaded = 0
         item.segments = []
@@ -139,6 +149,8 @@ class DownloadEngine:
 
     def remove(self, item_id: str) -> None:
         self.cancel(item_id)
+        self._join_worker(item_id)
+        _item_limiters.pop(item_id, None)
         with self._lock:
             self.items.pop(item_id, None)
 
@@ -146,6 +158,8 @@ class DownloadEngine:
         self._scheduler_stop.set()
         for ev in self._controls.values():
             ev.set()
+        for item_id in list(self._threads):
+            self._join_worker(item_id, timeout=5)
 
     # ---------- queue / scheduler ----------
     def _pump(self) -> None:
@@ -193,6 +207,15 @@ class DownloadEngine:
                     break
                 except _Paused:
                     return
+                except _RestartFresh:
+                    log.warning("validator changed for %s; restarting fresh", item.filename)
+                    item.part_path.unlink(missing_ok=True)
+                    item.segments = []
+                    item.downloaded = 0
+                    item.etag = ""
+                    if stop.is_set():
+                        return
+                    continue
                 except Exception as exc:  # network / IO error -> retry
                     if stop.is_set():
                         return
@@ -250,6 +273,8 @@ class DownloadEngine:
              "Accept-Encoding": "identity"}
         if item.referer:
             h["Referer"] = item.referer
+        if getattr(item, "cookies", ""):
+            h["Cookie"] = item.cookies
         if item.username:
             token = base64.b64encode(f"{item.username}:{item.password}".encode()).decode()
             h["Authorization"] = f"Basic {token}"
@@ -272,6 +297,7 @@ class DownloadEngine:
         req = urllib.request.Request(item.url, headers=self._headers(item), method="HEAD")
         try:
             with opener.open(req, timeout=30) as resp:
+                item.etag = resp.headers.get("ETag") or resp.headers.get("Last-Modified") or item.etag
                 size = int(resp.headers.get("Content-Length") or 0)
                 resumable = "bytes" in (resp.headers.get("Accept-Ranges") or "")
                 cd = resp.headers.get("Content-Disposition") or ""
@@ -346,7 +372,10 @@ class DownloadEngine:
 
         errors: list[Exception] = []
         threads = []
+        work_lock = threading.Lock()
         speed_state = {"bytes": item.downloaded, "t": time.monotonic()}
+
+        chunk_attempts: dict[int, int] = {}
 
         def worker(seg: Segment) -> None:
             try:
@@ -354,19 +383,43 @@ class DownloadEngine:
                     self._download_segment(item, seg, stop, speed_state=speed_state)
             except _Paused:
                 pass
+            except _RestartFresh:
+                errors.append(_RestartFresh())
             except Exception as exc:
-                errors.append(exc)
+                if getattr(exc, "fatal", False):
+                    errors.append(exc)
+                    return
+                chunk_attempts[seg.index] = chunk_attempts.get(seg.index, 0) + 1
+                if chunk_attempts[seg.index] <= 3 and not stop.is_set():
+                    log.warning("chunk %d of %s failed (%s); requeueing",
+                                seg.index, item.filename, exc)
+                    with work_lock:
+                        pending.append(seg)
+                else:
+                    errors.append(exc)
 
         pending = [s for s in item.segments if not s.complete]
-        work_lock = threading.Lock()
+
+        active_workers = [0]
 
         def pull_worker() -> None:
             while not stop.is_set() and not errors:
                 with work_lock:
-                    if not pending:
+                    if pending:
+                        seg = pending.pop(0)
+                        active_workers[0] += 1
+                    elif active_workers[0] == 0:
                         return
-                    seg = pending.pop(0)
-                worker(seg)
+                    else:
+                        seg = None
+                if seg is None:
+                    time.sleep(0.05)
+                    continue
+                try:
+                    worker(seg)
+                finally:
+                    with work_lock:
+                        active_workers[0] -= 1
 
         for _ in range(min(conns, len(pending) or 1)):
             t = threading.Thread(target=pull_worker, daemon=True)
@@ -389,6 +442,8 @@ class DownloadEngine:
         headers = {}
         if not single or seg.downloaded:
             headers["Range"] = f"bytes={start}-{seg.end if seg.end >= 0 else ''}"
+            if item.etag and seg.downloaded:
+                headers["If-Range"] = item.etag
         req = urllib.request.Request(item.url, headers=self._headers(item, headers))
         opener = self._opener()
         mode = "r+b" if item.part_path.exists() else "w+b"
@@ -408,7 +463,9 @@ class DownloadEngine:
             if headers and resp.status not in (200, 206):
                 raise HttpError(resp.status)
             if headers and resp.status == 200 and start > 0:
-                raise IOError("server ignored Range request")
+                # Range ignored or If-Range validator changed: file changed
+                # on the server or resume is unsafe -> restart from scratch.
+                raise _RestartFresh()
             if resp.status == 206:
                 cr = resp.headers.get("Content-Range") or ""
                 try:
@@ -486,6 +543,10 @@ class DownloadEngine:
 
 class _Paused(Exception):
     pass
+
+
+class _RestartFresh(Exception):
+    """Server content changed / range unsafe: discard partial and restart."""
 
 
 class HttpError(IOError):

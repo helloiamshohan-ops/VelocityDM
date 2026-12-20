@@ -36,6 +36,22 @@
 <textarea id="extensions" spellcheck="false"></textarea>
 <p class="hint">Comma- or space-separated extensions, without dots. Only these types are taken over.</p>
 
+<label for="allowlist">Site allowlist (optional)</label>
+<textarea id="allowlist" spellcheck="false" placeholder="example.com, *.files.example.org"></textarea>
+<p class="hint">If set, only downloads from these sites are intercepted. One host per line or comma-separated.</p>
+
+<label for="blocklist">Site blocklist</label>
+<textarea id="blocklist" spellcheck="false" placeholder="never-intercept.example.com"></textarea>
+<p class="hint">Downloads from these sites always stay in the browser. Blocklist wins over allowlist.</p>
+
+<div class="row">
+  <input type="checkbox" id="cookies">
+  <label for="cookies" style="margin:0">Send site cookies for authenticated downloads</label>
+</div>
+<p class="hint">Opt-in. When enabled, cookies for the download's own site are sent to
+VelocityDM for that download only, so logged-in downloads work. Cookies are never
+stored by the extension. Enabling asks for the browser "cookies" permission.</p>
+
 <label for="token">Security token</label>
 <input type="password" id="token" autocomplete="off" placeholder="Leave empty if the app has no token set">
 <p class="hint">Must match the token in VelocityDM Settings → Browser. Sent as the
