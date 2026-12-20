@@ -65,7 +65,8 @@ function isDownloadable(url, mime, fileSize) {
   if (!/^https?:|^ftp:/i.test(url)) return false;
   if (settings.extensions.includes(extensionOf(url))) return true;
   // Extensionless / query-string downloads: decide by MIME type.
-  if (mime && DOWNLOADABLE_MIME.some(m => mime.toLowerCase().startsWith(m))) {
+  if (typeof mime === "string" && mime &&
+      DOWNLOADABLE_MIME.some(m => mime.toLowerCase().startsWith(m))) {
     // Avoid hijacking small inline images unless extension matched above.
     if (mime.startsWith("image/") && !(fileSize > 1024 * 1024)) return false;
     return true;
@@ -284,7 +285,7 @@ async function downloadAllLinks(tab) {
     notify("VelocityDM", "Could not read links on this page.");
     return 0;
   }
-  const unique = [...new Set(links)].filter(isDownloadable).slice(0, MAX_BATCH_LINKS);
+  const unique = [...new Set(links)].filter(u => isDownloadable(u)).slice(0, MAX_BATCH_LINKS);
   if (!unique.length) {
     notify("VelocityDM", "No downloadable links found on this page.");
     return 0;
@@ -339,3 +340,21 @@ async function heartbeat() {
 setInterval(heartbeat, 30000);
 heartbeat();
 if (api.runtime.onStartup) api.runtime.onStartup.addListener(heartbeat);
+
+// ---- Single-link click capture (from content.js) ----
+api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "velocity-link-click") {
+    (async () => {
+      await loadSettings();
+      if (!settings.enabled || !isDownloadable(msg.url) ||
+          !siteAllowed(msg.url, sender.tab ? sender.tab.url : "")) {
+        sendResponse({ handled: false });
+        return;
+      }
+      const ok = await sendToVelocity(msg.url,
+        sender.tab ? sender.tab.url : "", msg.filename || "");
+      sendResponse({ handled: ok });
+    })();
+    return true;  // async response
+  }
+});

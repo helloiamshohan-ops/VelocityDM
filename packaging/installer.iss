@@ -1,7 +1,7 @@
 ; Inno Setup script — compile on Windows after PyInstaller:
 ;   ISCC packaging\installer.iss   ->  packaging\Output\VelocityDM-Setup.exe
 #define AppName "Velocity Download Manager"
-#define AppVersion "4.3.3"
+#define AppVersion "4.3.4"
 #define AppPublisher "Shohan Khan"
 #define AppExe "VelocityDM.exe"
 
@@ -22,7 +22,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=4.3.3.0
+VersionInfoVersion=4.3.4.0
 VersionInfoCompany=Shohan Khan
 VersionInfoDescription=Velocity Download Manager Setup
 VersionInfoCopyright=Copyright (c) 2026 Shohan Khan

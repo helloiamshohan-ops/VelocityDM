@@ -1,13 +1,11 @@
-# VelocityDM v4.3.3 — Native Host Manifest Location Fix
+# VelocityDM v4.3.4 — Single-Link Click Capture + mime Crash Fix
 Developed by Shohan Khan (helloiamshohan@gmail.com)
 
-Real root cause of "Specified native messaging host not found": PyInstaller
-places bundled data under _internal\, so the registry pointed at
-{app}\browser-extension\native-host\com.velocitydm.host.json, a file that
-does not exist. The installer now generates the host manifests at
-{app}\com.velocitydm.host.json (and .firefox.json) with the actual install
-path, and the registry points there. CI now validates that the manifest
-file exists and its path target exists after silent install.
-
-After installing, fully restart the browser; the extension should report
-Connected while VelocityDM is running (tray is fine).
+- Fixed TypeError: mime.toLowerCase is not a function (Array.filter was
+  passing the index as the mime argument).
+- New content script: clicking a downloadable file link in the browser
+  sends that single file directly to VelocityDM. If VelocityDM is not
+  running or rejects it, the browser downloads normally — no lost files.
+- After installing, reload the extension (brave://extensions / 
+  chrome://extensions -> reload) so the new content script loads, or
+  reinstall from the updated extension ZIP.
