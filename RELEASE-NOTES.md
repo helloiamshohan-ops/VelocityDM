@@ -1,13 +1,21 @@
-# VelocityDM v4.3.0 — Automated Browser Integration & Final Production Build
+# VelocityDM v4.3.1 — Persistent Tray, Always-Available Extension
 Developed by Shohan Khan (helloiamshohan@gmail.com)
 
-IDM-like browser integration: MIME-aware automatic interception (including
-extensionless and query-string downloads), idempotent acceptance protocol
-(request IDs, duplicate-event protection), ack-before-cancel with safe
-browser fallback, installer browser detection with integration report,
-store-ready Chromium and Firefox extension packages attached.
+Note: v4.3.0 was already published; this release builds on it without
+overwriting it.
 
-One-time browser confirmation is still required by browser security policy
-and cannot be bypassed. Store publication requires developer accounts;
-validated packages and publishing instructions are included.
-Installer is unsigned (no certificate); SmartScreen may warn.
+- Close button minimizes to System Tray; engine + browser bridge keep
+  running. Tray menu: Open, Show Downloads, Pause All, Resume All,
+  Browser Integration Status, Settings, Exit. Only Exit terminates.
+- Single-instance lock: second launch does not duplicate engine/bridge.
+- Health monitor restarts the localhost bridge if it stops.
+- Extension heartbeat + on-demand native reconnect after service-worker
+  suspension; connection status is never faked.
+- Root cause of "VelocityDM is not running" while app was open: HTTP
+  fallback requires the bridge token, which defaults empty in extension
+  options, so fallback ping returned 401. Native Messaging (token from
+  the app's token file) is the primary path; ensure the extension is
+  installed with the deterministic ID so the host authorizes it.
+
+Installer unsigned (no certificate). Real-browser and Windows 10/11
+separate validation remain BLOCKED (no such environments here).

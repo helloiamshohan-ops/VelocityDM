@@ -72,6 +72,9 @@ class MainWindow(QMainWindow):
         self._apply_theme()
         self._refresh_table()
         self._setup_tray()
+        self._health_timer = QTimer(self)
+        self._health_timer.timeout.connect(self._health_check)
+        self._health_timer.start(30000)
         self._setup_clipboard()
         self._setup_browser_api()
         self._tick = QTimer(self)
@@ -150,14 +153,55 @@ class MainWindow(QMainWindow):
 
     def _setup_tray(self) -> None:
         self.tray = None
+        self._quitting = False
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(self)
             self.tray.setToolTip("Velocity Download Manager")
             menu = QMenu()
-            menu.addAction("Show", self.showNormal)
-            menu.addAction("Quit", QApplication.quit)
+            menu.addAction("Open VelocityDM", self._restore_window)
+            menu.addAction("Show Downloads", self._restore_window)
+            menu.addAction("Pause All", self._pause_all)
+            menu.addAction("Resume All", self._resume_all)
+            menu.addAction("Browser Integration Status", self._browser_status)
+            menu.addAction("Settings", self._restore_window)
+            menu.addAction("Exit VelocityDM", self._exit_app)
             self.tray.setContextMenu(menu)
+            self.tray.activated.connect(
+                lambda reason: self._restore_window()
+                if reason == QSystemTrayIcon.DoubleClick else None)
             self.tray.show()
+
+    def _health_check(self) -> None:
+        """Self-repair: restart the localhost bridge if it stopped."""
+        if self.settings.get("browser_api_enabled", True) and not self.api:
+            self._setup_browser_api()
+
+    def _restore_window(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _pause_all(self) -> None:
+        for item in list(self.engine.items.values()):
+            self.engine.pause(item.id)
+
+    def _resume_all(self) -> None:
+        for item in list(self.engine.items.values()):
+            if item.status == Status.PAUSED:
+                self.engine.resume(item.id)
+
+    def _browser_status(self) -> None:
+        ok = bool(self.api)
+        QMessageBox.information(
+            self, "Browser Integration",
+            "Local bridge: " + ("running" if ok else "not running") +
+            "\nNative host registration is handled by the installer.\n"
+            "Extension must be installed once per browser.")
+
+    def _exit_app(self) -> None:
+        self._quitting = True
+        self.close()
+        QApplication.quit()
 
     def _setup_clipboard(self) -> None:
         self._last_clip = ""
@@ -608,6 +652,18 @@ class MainWindow(QMainWindow):
             self.card_total.set(fmt_bytes(sum(i.downloaded for i in items_all)))
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        # Close minimizes to tray; engine + browser bridge keep running.
+        if (not getattr(self, "_quitting", False)
+                and self.settings.get("minimize_to_tray", True)
+                and self.tray is not None):
+            event.ignore()
+            self.hide()
+            self.tray.showMessage(
+                "Velocity Download Manager",
+                "Running in the system tray. Downloads and browser "
+                "integration remain active.",
+                QSystemTrayIcon.Information, 3000)
+            return
         for item in self.engine.items.values():
             self.store.save(item)
         self.engine.shutdown()
@@ -619,7 +675,15 @@ class MainWindow(QMainWindow):
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("VelocityDM")
+    app.setQuitOnLastWindowClosed(False)  # tray keeps engine alive
     data_dir = Path.home() / ".velocitydm"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    from PySide6.QtCore import QLockFile
+    lock = QLockFile(str(data_dir / "velocitydm.lock"))
+    if not lock.tryLock(100):
+        # Another instance owns the engine/bridge; do not start duplicates.
+        return 0
+    app._instance_lock = lock  # keep alive for process lifetime
     store = Store(data_dir / "velocitydm.db")
     window = MainWindow(store)
     window.show()
