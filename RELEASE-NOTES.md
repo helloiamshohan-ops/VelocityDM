@@ -1,11 +1,10 @@
-# Velocity Download Manager Ultimate Edition v4.1.0
+# Velocity Download Manager Ultimate Edition v4.2.0
 Developed by Shohan Khan (helloiamshohan@gmail.com)
 
-Final hardening release: enforced worker generation ownership, DPAPI
-(Windows) / key-file encrypted secret storage, URL userinfo and referer
-redaction before persistence, encrypted browser token with legacy rotation,
-constant-time bridge authentication, persistence errors surfaced, DB
-integrity check and permissions, security test suite.
+Production hardening: atomic generation ownership (check+write under
+per-download lock, invalidation cannot interleave), AES-256-GCM secret
+storage replacing the custom cipher (DPAPI on Windows, v4.1 ciphertext
+migrates transparently), global log redaction filter, DB schema versioning.
 
 Installer is unsigned (no code-signing certificate); SmartScreen may warn.
-Verify SHA-256 against the release notes before installing.
+Verify SHA-256 against the release asset digest before installing.

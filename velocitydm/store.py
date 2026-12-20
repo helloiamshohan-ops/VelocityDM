@@ -53,6 +53,8 @@ class Store:
                 raise sqlite3.DatabaseError(f"integrity check failed: {ok[0]}")
         except sqlite3.DatabaseError:
             raise
+        self._db.execute("PRAGMA user_version = 2")  # schema version tracking
+        self._db.commit()
         try:
             db_path.chmod(0o600)
         except OSError:
@@ -118,7 +120,7 @@ class Store:
             except Exception:
                 settings[key] = value
         tok = str(settings.get("browser_api_token", ""))
-        if tok.startswith(("dpapi:", "kf1:")):
+        if tok.startswith(("dpapi:", "kf1:", "aesgcm1:")):
             settings["browser_api_token"] = unprotect(tok)
         elif tok:
             settings["browser_api_token"] = ""  # legacy plaintext: rotate

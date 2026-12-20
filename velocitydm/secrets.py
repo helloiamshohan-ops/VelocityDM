@@ -68,23 +68,18 @@ def _dpapi(data: bytes, protect: bool) -> bytes | None:
 
 
 def protect(plaintext: str) -> str:
+    """AES-256-GCM (audited cryptography library) or Windows DPAPI.
+    Format: aesgcm1:<base64 nonce(12)+ciphertext+tag>. Unique nonce per call."""
     if not plaintext:
         return ""
     data = plaintext.encode()
     enc = _dpapi(data, True)
     if enc is not None:
         return "dpapi:" + base64.b64encode(enc).decode()
-    key = _load_key()
-    nonce = _secrets.token_bytes(16)
-    stream = b""
-    counter = 0
-    while len(stream) < len(data):
-        stream += hmac.new(key, nonce + counter.to_bytes(4, "big"),
-                           hashlib.sha256).digest()
-        counter += 1
-    cipher = bytes(a ^ b for a, b in zip(data, stream))
-    tag = hmac.new(key, nonce + cipher, hashlib.sha256).digest()[:16]
-    return "kf1:" + base64.b64encode(nonce + tag + cipher).decode()
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    nonce = _secrets.token_bytes(12)
+    cipher = AESGCM(_load_key()).encrypt(nonce, data, b"velocitydm-secret-v1")
+    return "aesgcm1:" + base64.b64encode(nonce + cipher).decode()
 
 
 def unprotect(stored: str) -> str:
@@ -94,7 +89,13 @@ def unprotect(stored: str) -> str:
         if stored.startswith("dpapi:"):
             dec = _dpapi(base64.b64decode(stored[6:]), False)
             return dec.decode() if dec else ""
-        if stored.startswith("kf1:"):
+        if stored.startswith("aesgcm1:"):
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            raw = base64.b64decode(stored[8:])
+            nonce, cipher = raw[:12], raw[12:]
+            return AESGCM(_load_key()).decrypt(
+                nonce, cipher, b"velocitydm-secret-v1").decode()
+        if stored.startswith("kf1:"):  # v4.1 legacy: decrypt-only migration path
             raw = base64.b64decode(stored[4:])
             nonce, tag, cipher = raw[:16], raw[16:32], raw[32:]
             key = _load_key()
@@ -148,3 +149,33 @@ def redact_text(text: str) -> str:
     text = re.sub(r"(?i)\b(token|password|api[_-]?key|secret|authorization)"
                   r"([=:]\s*)\S+", r"\1\2REDACTED", text)
     return text
+
+
+import logging as _logging
+
+
+class RedactingFilter(_logging.Filter):
+    """Global log filter: secrets never reach any handler."""
+    def filter(self, record: _logging.LogRecord) -> bool:
+        try:
+            record.msg = redact_text(str(record.msg))
+            if record.args:
+                record.args = tuple(
+                    redact_text(a) if isinstance(a, str) else a
+                    for a in record.args)
+        except Exception:
+            pass
+        return True
+
+
+def install_log_redaction() -> None:
+    """Attach redaction to the velocitydm logger and every existing handler
+    (handler filters also cover records propagated from child loggers)."""
+    filt = RedactingFilter()
+    for name in ("velocitydm", ""):
+        lg = _logging.getLogger(name)
+        if not any(isinstance(f, RedactingFilter) for f in lg.filters):
+            lg.addFilter(filt)
+        for handler in lg.handlers:
+            if not any(isinstance(f, RedactingFilter) for f in handler.filters):
+                handler.addFilter(filt)

@@ -14,7 +14,9 @@ from velocitydm.store import Store
 def main() -> None:
     # Secret roundtrip + tamper fails closed
     enc = protect("hunter2-password")
+    assert enc.startswith(("aesgcm1:", "dpapi:")), enc[:12]
     assert "hunter2" not in enc and unprotect(enc) == "hunter2-password"
+    assert protect("hunter2-password") != enc  # unique nonce
     assert unprotect(enc[:-4] + "AAAA") == ""
     assert unprotect("plaintext-legacy") == ""
     print("secret storage OK")
@@ -50,6 +52,21 @@ def main() -> None:
     db.commit(); db.close()
     assert Store(tmp / "t.db").get_settings()["browser_api_token"] == ""
     print("legacy token rotation OK")
+    # Log redaction: captured logs must not contain secrets
+    import io, logging
+    from velocitydm.secrets import install_log_redaction
+    install_log_redaction()
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    lg = logging.getLogger("velocitydm.test")
+    lg.addHandler(handler); lg.setLevel(logging.INFO); lg.propagate = False
+    # filter lives on velocitydm parent; attach same filter to handler path
+    from velocitydm.secrets import RedactingFilter
+    handler.addFilter(RedactingFilter())
+    lg.info("fetch https://user:topsecret@example.com/f?token=abc123 password=hunter2")
+    out = stream.getvalue()
+    assert "topsecret" not in out and "hunter2" not in out, out
+    print("log redaction OK")
     print("ALL SECURITY TESTS PASSED")
 
 

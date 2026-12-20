@@ -25,6 +25,11 @@ from .models import DownloadItem, Segment, Status
 
 CHUNK = 256 * 1024
 log = logging.getLogger("velocitydm.engine")
+try:
+    from .secrets import install_log_redaction as _install_redaction
+    _install_redaction()
+except Exception:
+    pass
 MIN_SEGMENT = 1024 * 1024  # don't segment files smaller than 1 MiB per connection
 
 
@@ -66,6 +71,9 @@ class DownloadEngine:
         self._controls: dict[str, threading.Event] = {}   # set = pause/stop requested
         self._threads: dict[str, threading.Thread] = {}
         self._generations: dict[str, int] = {}
+        # Ownership locks make generation check + file write atomic:
+        # invalidation cannot interleave between check and write.
+        self._ownership_locks: dict[str, threading.Lock] = {}
         self._lock = threading.Lock()
         self.limiter = _RateLimiter()
         self.limiter.rate = int(settings.get("speed_limit_kbps", 0)) * 1024
@@ -95,7 +103,7 @@ class DownloadEngine:
     def pause(self, item_id: str) -> None:
         item = self.items.get(item_id)
         if item and item.status in (Status.DOWNLOADING, Status.QUEUED, Status.SCHEDULED):
-            self._controls[item_id].set()
+            self._invalidate_generation(item_id)
             item.status = Status.PAUSED
             item.speed = 0
             self._notify(item)
@@ -120,7 +128,7 @@ class DownloadEngine:
         item = self.items.get(item_id)
         if not item:
             return
-        self._controls[item_id].set()
+        self._invalidate_generation(item_id)
         joined = self._join_worker(item_id) if delete_partial else True
         item.status = Status.CANCELLED
         item.speed = 0
@@ -130,6 +138,18 @@ class DownloadEngine:
             item.segments = []
         self._notify(item)
         self._pump()
+
+    def _ownership_lock(self, item_id: str) -> threading.Lock:
+        with self._lock:
+            return self._ownership_locks.setdefault(item_id, threading.Lock())
+
+    def _invalidate_generation(self, item_id: str) -> None:
+        """Atomically revoke write ownership from the current generation."""
+        with self._ownership_lock(item_id):
+            self._generations[item_id] = self._generations.get(item_id, 0) + 1
+        ev = self._controls.get(item_id)
+        if ev:
+            ev.set()
 
     def _join_worker(self, item_id: str, timeout: float = 10) -> bool:
         """True only when the previous worker is confirmed terminated.
@@ -147,7 +167,7 @@ class DownloadEngine:
         item = self.items.get(item_id)
         if not item:
             return
-        self._controls[item_id].set()
+        self._invalidate_generation(item_id)
         if not self._join_worker(item_id):
             item.error = "previous worker still running; restart aborted for safety"
             item.status = Status.FAILED
@@ -517,8 +537,11 @@ class DownloadEngine:
                         chunk = chunk[:remaining]
                     self.limiter.wait(len(chunk), stop)
                     _item_limiter(item).wait(len(chunk), stop)
-                    fh.write(chunk)
-                    seg.downloaded += len(chunk)
+                    with self._ownership_lock(item.id):
+                        if self._generations.get(item.id) != getattr(item, "_generation", None):
+                            raise _Paused()  # stale generation: no write
+                        fh.write(chunk)
+                        seg.downloaded += len(chunk)
                     if single:
                         item.downloaded = seg.downloaded
                         if item.total_size == 0:
