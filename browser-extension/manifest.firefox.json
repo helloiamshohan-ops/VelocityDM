@@ -33,7 +33,7 @@
     "notifications",
     "nativeMessaging"
   ],
-  "version": "4.3.2",
+  "version": "4.3.3",
   "optional_permissions": [
     "cookies"
   ],

@@ -1,12 +1,13 @@
-# VelocityDM v4.3.2 — Native Messaging Host Fix
+# VelocityDM v4.3.3 — Native Host Manifest Location Fix
 Developed by Shohan Khan (helloiamshohan@gmail.com)
 
-Fixes "Specified native messaging host not found" in Chrome: the host
-manifest contained a hardcoded C:\Program Files path, which is wrong for
-per-user installs. The installer now generates both Chromium and Firefox
-host manifests at install time with the actual installation path
-(JSON-escaped), and the Firefox allowed_extensions ID now matches the
-extension's gecko ID.
+Real root cause of "Specified native messaging host not found": PyInstaller
+places bundled data under _internal\, so the registry pointed at
+{app}\browser-extension\native-host\com.velocitydm.host.json, a file that
+does not exist. The installer now generates the host manifests at
+{app}\com.velocitydm.host.json (and .firefox.json) with the actual install
+path, and the registry points there. CI now validates that the manifest
+file exists and its path target exists after silent install.
 
-After installing this version, restart Chrome and the extension should
-report Connected (VelocityDM app must be running, tray is fine).
+After installing, fully restart the browser; the extension should report
+Connected while VelocityDM is running (tray is fine).

@@ -47,6 +47,8 @@ jobs:
           if (-not (Test-Path "$env:TEMP\VelocityDMTest\VelocityDM-NativeHost.exe")) { exit 1 }
           $reg = Get-ItemProperty "HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.velocitydm.host" -ErrorAction SilentlyContinue
           if (-not $reg) { exit 1 }
+          $manifest = Get-Content "$env:TEMP\VelocityDMTest\com.velocitydm.host.json" -Raw | ConvertFrom-Json
+          if (-not (Test-Path $manifest.path)) { Write-Host "manifest path missing: $($manifest.path)"; exit 1 }
           Write-Host "install + native host registration OK"
           Start-Process "$env:TEMP\VelocityDMTest\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait
           if (Test-Path "$env:TEMP\VelocityDMTest\VelocityDM.exe") { exit 1 }

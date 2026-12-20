@@ -1,7 +1,7 @@
 ; Inno Setup script — compile on Windows after PyInstaller:
 ;   ISCC packaging\installer.iss   ->  packaging\Output\VelocityDM-Setup.exe
 #define AppName "Velocity Download Manager"
-#define AppVersion "4.3.2"
+#define AppVersion "4.3.3"
 #define AppPublisher "Shohan Khan"
 #define AppExe "VelocityDM.exe"
 
@@ -22,7 +22,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=4.3.2.0
+VersionInfoVersion=4.3.3.0
 VersionInfoCompany=Shohan Khan
 VersionInfoDescription=Velocity Download Manager Setup
 VersionInfoCopyright=Copyright (c) 2026 Shohan Khan
@@ -44,10 +44,10 @@ Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait pos
 
 [Registry]
 ; Native Messaging Host registration (browser integration)
-Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\browser-extension\native-host\com.velocitydm.host.json"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\browser-extension\native-host\com.velocitydm.host.json"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\browser-extension\native-host\com.velocitydm.host.json"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\browser-extension\native-host\com.velocitydm.host.firefox.json"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\com.velocitydm.host.json"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\com.velocitydm.host.json"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\com.velocitydm.host.json"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\com.velocitydm.host"; ValueType: string; ValueData: "{app}\com.velocitydm.host.firefox.json"; Flags: uninsdeletekey
 
 [Code]
 function BrowserInstalled(const AppPath: string): Boolean;
@@ -67,7 +67,7 @@ begin
       Program Files path breaks per-user installs ("host not found"). }
     AppPath := ExpandConstant('{app}');
     StringChangeEx(AppPath, '\', '\\', True);
-    SaveStringToFile(ExpandConstant('{app}\browser-extension\native-host\com.velocitydm.host.json'),
+    SaveStringToFile(ExpandConstant('{app}\com.velocitydm.host.json'),
       '{' + #13#10 +
       '  "name": "com.velocitydm.host",' + #13#10 +
       '  "description": "Velocity Download Manager native messaging host",' + #13#10 +
@@ -75,7 +75,7 @@ begin
       '  "type": "stdio",' + #13#10 +
       '  "allowed_origins": ["chrome-extension://pgmkhpbgfkknnoljdlclepeoepkcblfp/"]' + #13#10 +
       '}', False);
-    SaveStringToFile(ExpandConstant('{app}\browser-extension\native-host\com.velocitydm.host.firefox.json'),
+    SaveStringToFile(ExpandConstant('{app}\com.velocitydm.host.firefox.json'),
       '{' + #13#10 +
       '  "name": "com.velocitydm.host",' + #13#10 +
       '  "description": "Velocity Download Manager native messaging host",' + #13#10 +
