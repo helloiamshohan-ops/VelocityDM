@@ -55,9 +55,24 @@ function extensionOf(url) {
   }
 }
 
-function isDownloadable(url) {
-  return /^https?:|^ftp:/i.test(url) && settings.extensions.includes(extensionOf(url));
+const DOWNLOADABLE_MIME = [
+  "application/octet-stream", "application/zip", "application/x-rar",
+  "application/x-7z-compressed", "application/pdf", "application/x-msdownload",
+  "application/x-executable", "application/vnd.android.package-archive",
+  "video/", "audio/", "image/", "application/epub+zip"
+];
+function isDownloadable(url, mime, fileSize) {
+  if (!/^https?:|^ftp:/i.test(url)) return false;
+  if (settings.extensions.includes(extensionOf(url))) return true;
+  // Extensionless / query-string downloads: decide by MIME type.
+  if (mime && DOWNLOADABLE_MIME.some(m => mime.toLowerCase().startsWith(m))) {
+    // Avoid hijacking small inline images unless extension matched above.
+    if (mime.startsWith("image/") && !(fileSize > 1024 * 1024)) return false;
+    return true;
+  }
+  return false;
 }
+const handledDownloadIds = new Set();  // duplicate-event protection
 
 async function apiFetch(path, options = {}) {
   const controller = new AbortController();
@@ -143,7 +158,9 @@ async function sendToVelocity(url, referer, filename) {
   await loadSettings();
   const cookies = await cookiesFor(url);
   const payload = { type: "download", url, referer: referer || "",
-                    filename: filename || "" };
+                    filename: filename || "",
+                    request_id: (crypto.randomUUID ? crypto.randomUUID()
+                                 : String(Date.now()) + Math.random()) };
   if (cookies) payload.cookies = cookies;
   const ack = await nativeSend(payload);
   if (ack) return ack.ok === true;
@@ -197,7 +214,9 @@ function notify(title, message) {
 api.downloads.onDeterminingFilename.addListener((item, suggest) => {
   suggest();
   const target = item.finalUrl || item.url;
-  if (!settings.enabled || !isDownloadable(target) ||
+  if (handledDownloadIds.has(item.id)) return;
+  handledDownloadIds.add(item.id);
+  if (!settings.enabled || !isDownloadable(target, item.mime, item.fileSize) ||
       !siteAllowed(target, item.referrer)) return;
   sendToVelocity(target, item.referrer, item.filename).then(ok => {
     if (ok) {

@@ -26,6 +26,7 @@ jobs:
           python tests/test_qml.py
           python tests/test_stress.py
           python tests/test_security.py
+          python tests/test_browser_bridge.py
       - name: Build executable
         run: pyinstaller --noconfirm packaging/VelocityDM.spec
       - name: Build native messaging host
@@ -50,6 +51,8 @@ jobs:
           Start-Process "$env:TEMP\VelocityDMTest\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait
           if (Test-Path "$env:TEMP\VelocityDMTest\VelocityDM.exe") { exit 1 }
           Write-Host "uninstall OK"
+      - name: Build extension packages
+        run: python packaging/build_extension_packages.py
       - name: Hash installer
         run: certutil -hashfile packaging\Output\VelocityDM-Setup.exe SHA256
       - name: Upload installer
