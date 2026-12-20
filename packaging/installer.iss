@@ -1,7 +1,7 @@
 ; Inno Setup script — compile on Windows after PyInstaller:
 ;   ISCC packaging\installer.iss   ->  packaging\Output\VelocityDM-Setup.exe
 #define AppName "Velocity Download Manager"
-#define AppVersion "4.3.1"
+#define AppVersion "4.3.2"
 #define AppPublisher "Shohan Khan"
 #define AppExe "VelocityDM.exe"
 
@@ -22,7 +22,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=4.3.1.0
+VersionInfoVersion=4.3.2.0
 VersionInfoCompany=Shohan Khan
 VersionInfoDescription=Velocity Download Manager Setup
 VersionInfoCopyright=Copyright (c) 2026 Shohan Khan
@@ -59,9 +59,30 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Report: string;
+  AppPath: string;
 begin
   if CurStep = ssPostInstall then
   begin
+    { Host manifest must contain the real absolute path; a hardcoded
+      Program Files path breaks per-user installs ("host not found"). }
+    AppPath := ExpandConstant('{app}');
+    StringChangeEx(AppPath, '\', '\\', True);
+    SaveStringToFile(ExpandConstant('{app}\browser-extension\native-host\com.velocitydm.host.json'),
+      '{' + #13#10 +
+      '  "name": "com.velocitydm.host",' + #13#10 +
+      '  "description": "Velocity Download Manager native messaging host",' + #13#10 +
+      '  "path": "' + AppPath + '\\VelocityDM-NativeHost.exe",' + #13#10 +
+      '  "type": "stdio",' + #13#10 +
+      '  "allowed_origins": ["chrome-extension://pgmkhpbgfkknnoljdlclepeoepkcblfp/"]' + #13#10 +
+      '}', False);
+    SaveStringToFile(ExpandConstant('{app}\browser-extension\native-host\com.velocitydm.host.firefox.json'),
+      '{' + #13#10 +
+      '  "name": "com.velocitydm.host",' + #13#10 +
+      '  "description": "Velocity Download Manager native messaging host",' + #13#10 +
+      '  "path": "' + AppPath + '\\VelocityDM-NativeHost.exe",' + #13#10 +
+      '  "type": "stdio",' + #13#10 +
+      '  "allowed_extensions": ["velocitydm@velocitydm.local"]' + #13#10 +
+      '}', False);
     Report := 'VelocityDM browser integration report' + #13#10;
     if BrowserInstalled('chrome.exe') then Report := Report + 'Google Chrome: detected, native host registered' + #13#10;
     if BrowserInstalled('msedge.exe') then Report := Report + 'Microsoft Edge: detected, native host registered' + #13#10;
